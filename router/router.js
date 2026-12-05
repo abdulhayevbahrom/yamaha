@@ -181,6 +181,9 @@ router.get("/contest/current", contestController.getCurrentContest);
 router.get("/my-gifts", telegramAuthMiddleware, requireRegisteredUser, giftController.getMyGifts);
 router.get("/gifts/nft", telegramAuthMiddleware, requireRegisteredUser, giftController.getMyNftGifts);
 router.get("/gifts/nft/market", giftController.getNftMarketplace);
+router.get("/gifts/nft/cart", telegramAuthMiddleware, requireRegisteredUser, giftController.getNftCart);
+router.post("/gifts/nft/cart/add", telegramAuthMiddleware, freshTelegramWriteAuth, requireRegisteredUser, userWriteRateLimit, giftController.addNftToCart);
+router.post("/gifts/nft/cart/remove", telegramAuthMiddleware, freshTelegramWriteAuth, requireRegisteredUser, userWriteRateLimit, giftController.removeNftFromCart);
 router.get(
   "/gifts/nft/offers/incoming",
   telegramAuthMiddleware,

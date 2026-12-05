@@ -5,6 +5,7 @@ const Order = require("../model/order.model");
 const UserGift = require("../model/user-gift.model");
 const UserNft = require("../model/user-nft.model");
 const NftOffer = require("../model/nft-offer.model");
+const NftCart = require("../model/nft-cart.model");
 const StaticGift = require("../model/static-gift.model");
 const { emitAdminUpdate, emitUserUpdate } = require("../socket");
 const { getTelegramUserFromRequest } = require("../utils/tg-user");
@@ -427,6 +428,70 @@ async function ensureCurrentUser(tgUser) {
   return user;
 }
 
+async function getNftCart(req, res) {
+  try {
+    const tgUserId = normalizeString(getTelegramUserFromRequest(req)?.tgUserId);
+    const cart = await NftCart.findOne({ tgUserId }).lean();
+    const items = Array.isArray(cart?.items) ? cart.items : [];
+    const ownedIds = items.filter((item) => !String(item.nftId).startsWith("portals:")).map((item) => item.nftId);
+    const listings = await UserNft.find({ nftId: { $in: ownedIds }, marketStatus: "listed", isTelegramPresent: true, ownerTgUserId: { $ne: tgUserId } }).select({ nftId: 1 }).lean();
+    const listedIds = new Set(listings.map((item) => item.nftId));
+    const checked = await Promise.all(items.map(async (item) => {
+      if (!String(item.nftId).startsWith("portals:")) return { ...item, available: listedIds.has(item.nftId) };
+      try {
+        const providerNft = await getPortalsNft(String(item.nftId).slice(8));
+        return { ...item, available: String(providerNft?.status || "").toLowerCase() === "listed" };
+      } catch (_) {
+        return { ...item, available: null };
+      }
+    }));
+    return response.success(res, "NFT savatchasi", { items: checked });
+  } catch (error) {
+    return response.serverError(res, "Savatchani yuklashda xatolik");
+  }
+}
+
+async function addNftToCart(req, res) {
+  try {
+    const tgUserId = normalizeString(getTelegramUserFromRequest(req)?.tgUserId);
+    const source = req.body?.item || {};
+    const nftId = normalizeString(source.nftId).slice(0, 160);
+    if (!nftId) return response.error(res, "nftId required");
+    const text = (value) => normalizeString(value).slice(0, 500);
+    const item = {
+      nftId, giftId: text(source.giftId), title: text(source.title),
+      imageUrl: text(source.imageUrl), emoji: text(source.emoji),
+      provider: text(source.provider), providerNftId: text(source.providerNftId),
+      nftNumber: Number(source.nftNumber) || 0,
+      priceUzs: Math.max(0, Math.round(Number(source.priceUzs) || 0)),
+      patternImageUrl: text(source.patternImageUrl),
+      patternAsset: { imageUrl: text(source.patternAsset?.imageUrl) },
+      backdropColors: source.backdropColors && typeof source.backdropColors === "object" ? {
+        center: text(source.backdropColors.center), edge: text(source.backdropColors.edge),
+        pattern: text(source.backdropColors.pattern), text: text(source.backdropColors.text),
+      } : null,
+      symbol: text(source.symbol),
+    };
+    await NftCart.updateOne({ tgUserId }, { $setOnInsert: { tgUserId, items: [] } }, { upsert: true });
+    await NftCart.updateOne({ tgUserId, "items.nftId": { $ne: nftId }, "items.99": { $exists: false } }, { $push: { items: item } });
+    return response.success(res, "Savatchaga qo‘shildi");
+  } catch (error) {
+    return response.serverError(res, "Savatchaga qo‘shishda xatolik");
+  }
+}
+
+async function removeNftFromCart(req, res) {
+  try {
+    const tgUserId = normalizeString(getTelegramUserFromRequest(req)?.tgUserId);
+    const nftId = normalizeString(req.body?.nftId);
+    if (!nftId) return response.error(res, "nftId required");
+    await NftCart.updateOne({ tgUserId }, { $pull: { items: { nftId } } });
+    return response.success(res, "Savatchadan olib tashlandi");
+  } catch (error) {
+    return response.serverError(res, "Savatchadan olib tashlashda xatolik");
+  }
+}
+
 function mapNftDocToClient(doc, pricePerStar) {
   const nftId = normalizeString(doc?.nftId);
   const provider = normalizeString(doc?.provider) || "telegram";
@@ -620,6 +685,7 @@ async function buyNftFromPortals({ buyer, nftId, expectedPriceUzs, failPurchase,
       nftId,
       priceUzs,
     });
+    await NftCart.updateOne({ tgUserId: buyer.tgUserId }, { $pull: { items: { nftId } } }).catch(() => {});
     return response.success(res, "NFT Portals orqali sotib olindi", {
       nftId,
       title: created.title,
@@ -2986,6 +3052,7 @@ async function buyNftFromMarketplace(req, res) {
     });
 
     const transferredTitle = splitNftTitleAndNumber(transferred.title);
+    await NftCart.updateOne({ tgUserId: buyer.tgUserId }, { $pull: { items: { nftId } } }).catch(() => {});
     return response.success(res, "NFT sotib olindi", {
       nftId,
       title: transferredTitle.title || "NFT Gift",
@@ -3897,6 +3964,9 @@ module.exports = {
   getMyGifts,
   getMyNftGifts,
   getNftMarketplace,
+  getNftCart,
+  addNftToCart,
+  removeNftFromCart,
   getIncomingNftOffers,
   getMySentNftOffers,
   createNftOffer,
