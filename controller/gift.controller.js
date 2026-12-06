@@ -636,6 +636,25 @@ async function buyNftFromPortals({ buyer, nftId, expectedPriceUzs, failPurchase,
   } catch (error) {
     const verifiedAfterError = await getPortalsNft(providerNftId).catch(() => null);
     providerPurchaseConfirmed = Boolean(verifiedAfterError?.isOwned);
+    const providerResult = Array.isArray(error?.providerResponse?.purchase_results)
+      ? error.providerResponse.purchase_results.find(
+          (item) => normalizeString(item?.id) === providerNftId,
+        ) || error.providerResponse.purchase_results[0]
+      : null;
+    console.warn("[PORTALS_NFT_PURCHASE_FAILED]", JSON.stringify({
+      tgUserId: buyer.tgUserId,
+      providerNftId,
+      priceUzs,
+      expectedPriceGram: providerNft.priceGram,
+      httpStatus: Number(error?.response?.status || error?.status || 0) || null,
+      code: normalizeString(error?.response?.data?.code || error?.code),
+      reason: normalizeString(providerResult?.reason),
+      providerMessage: normalizeString(
+        providerResult?.error_message || error?.response?.data?.message,
+      ),
+      errorMessage: normalizeString(error?.message),
+      providerPurchaseConfirmed,
+    }));
     if (!providerPurchaseConfirmed && (error?.response || error?.definitive)) {
       await User.updateOne({ tgUserId: buyer.tgUserId }, { $inc: { balance: priceUzs } });
       return failPurchase(
