@@ -266,6 +266,7 @@ function formatPatternLogLine(event, payload) {
 }
 
 function logPatternResolution(event, payload, extra) {
+  if (!isTruthyFlag(process.env.TG_PATTERN_DEBUG)) return;
   console.log(formatPatternLogLine(event, payload));
   if (extra) {
     console.log(

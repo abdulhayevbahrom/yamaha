@@ -23,11 +23,6 @@ async function continueWithdrawalAfterRecipientContact(message) {
   const tgUserId = toTelegramId(sender?.id || message.senderId?.userId);
   if (!tgUserId) return;
 
-  console.log("[NFT_WITHDRAW_RECIPIENT_CONTACT] kiruvchi xabar olindi", {
-    tgUserId,
-    messageId: Number(message.id || 0),
-  });
-
   const now = new Date();
   const order = await Order.findOneAndUpdate(
     {
@@ -48,10 +43,6 @@ async function continueWithdrawalAfterRecipientContact(message) {
     { new: true },
   );
   if (!order) {
-    console.log("[NFT_WITHDRAW_RECIPIENT_CONTACT] mos order topilmadi", {
-      tgUserId,
-      messageId: Number(message.id || 0),
-    });
     return;
   }
 

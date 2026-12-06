@@ -210,9 +210,12 @@ async function fetchProfileLookup(username) {
       profileName,
     };
   } catch (lookupError) {
-    console.warn(
-      `[lookup-profile] fragment getInfo failed for @${normalizedUsername}: ${lookupError?.message || lookupError}`,
-    );
+    const status = Number(lookupError?.response?.status || lookupError?.status || 0);
+    if (status !== 429 && status !== 502) {
+      console.warn(
+        `[lookup-profile] fragment getInfo failed for @${normalizedUsername}: ${lookupError?.message || lookupError}`,
+      );
+    }
     return null;
   }
 }

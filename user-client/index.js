@@ -495,23 +495,25 @@ async function startUserClient({ strict = false } = {}) {
             if (alertResult?.sent > 0) {
               runtimeStatus.processedGwAlerts += Number(alertResult.sent || 0);
             }
-            console.log(
-              "[gw-price-alert]",
-              JSON.stringify({
-                reason: alertResult?.reason || "",
-                parsed: Number(alertResult?.parsed || 0),
-                matched: Number(alertResult?.matched || 0),
-                sent: Number(alertResult?.sent || 0),
-                skipped: Number(alertResult?.skipped || 0),
-                unmatched: Array.isArray(alertResult?.unmatched)
-                  ? alertResult.unmatched.slice(0, 5)
-                  : [],
-                sendFailures: Array.isArray(alertResult?.sendFailures)
-                  ? alertResult.sendFailures.slice(0, 3)
-                  : [],
-                source: gwSourceMatch.source,
-              }),
-            );
+            if (!alertResult?.ok || Number(alertResult?.sendFailures?.length || 0) > 0) {
+              console.warn(
+                "[gw-price-alert]",
+                JSON.stringify({
+                  reason: alertResult?.reason || "",
+                  parsed: Number(alertResult?.parsed || 0),
+                  matched: Number(alertResult?.matched || 0),
+                  sent: Number(alertResult?.sent || 0),
+                  skipped: Number(alertResult?.skipped || 0),
+                  unmatched: Array.isArray(alertResult?.unmatched)
+                    ? alertResult.unmatched.slice(0, 5)
+                    : [],
+                  sendFailures: Array.isArray(alertResult?.sendFailures)
+                    ? alertResult.sendFailures.slice(0, 3)
+                    : [],
+                  source: gwSourceMatch.source,
+                }),
+              );
+            }
           }
           else if (isGwPriceAlertText(text)) {
             runtimeStatus.lastGwAlertAt = new Date().toISOString();
@@ -521,13 +523,6 @@ async function startUserClient({ strict = false } = {}) {
               `user:${(gwSourceMatch.source?.usernames || [])[0] || "-"}`,
               `mode:${gwSourceMatch.reason}`,
             ].join(" | ");
-            console.log(
-              "[gw-price-alert]",
-              JSON.stringify({
-                reason: gwSourceMatch.reason,
-                source: gwSourceMatch.source,
-              }),
-            );
           }
 
           if (
